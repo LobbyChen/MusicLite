@@ -74,7 +74,7 @@ export const animLevelBtns = document.querySelectorAll('.anim-level-btn[data-lev
 export const newUIModeBtns = document.querySelectorAll('.anim-level-btn[data-newui-mode]');
 export const onlyModeBtns = document.querySelectorAll('.anim-level-btn[data-onlymode-mode]');
 
-// 设计令牌控件（原设计器并入外观区）
+// 设计令牌控件（设计选项卡）
 export const radiusSlider = document.getElementById('radius-slider');
 export const radiusValue = document.getElementById('radius-value');
 export const blurSlider = document.getElementById('blur-slider');

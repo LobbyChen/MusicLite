@@ -181,15 +181,14 @@ function updateProgress() {
 
 // ============ 进度条平滑滚动（rAF 循环） ============
 // 后端 player:timeupdate 事件约 250ms 推送一次，进度条会"一跳一跳"。
-// 播放期间用 requestAnimationFrame 每帧根据本地插值估算位置更新 fill 和 thumb，
+// 播放期间用 requestAnimationFrame 每帧根据本地插值估算位置更新 fill 和 thumb；
 // 每 250ms 用后端推送的真实位置校正一次（timeupdate 事件触发 updateProgress）。
+// 时间文本只由后端事件写入：帧间插值依赖本地时钟，超前于真实播放位置时
+// 会被下一次校正拉回，若同时驱动秒数显示就会出现"数字回跳"。
 let progressRafId = null;
 // 上次后端推送的位置与时间戳，用于帧间线性插值
 let lastSyncPos = 0;
 let lastSyncTs = 0;
-// 上次写入的时间文本，避免每帧重复写 textContent（formatTime 只精确到秒，
-// 但 rAF 每帧调用，无缓存会持续触发 DOM 标记）
-let lastTimeText = '';
 function startSmoothProgress() {
     if (progressRafId) return;
     lastSyncPos = audioManager.getCurrentTime();
@@ -208,12 +207,6 @@ function startSmoothProgress() {
         const percent = (clamped / duration) * 100;
         seekSlider.value = percent;
         updateProgressFill('seekProgress', percent);
-        // 时间文本只在变化时写入（每秒一次），避免 60fps 重复 DOM 写入
-        const timeText = formatTime(clamped);
-        if (timeText !== lastTimeText) {
-            currentTimeEl.textContent = timeText;
-            lastTimeText = timeText;
-        }
         updateLyricsScroll(clamped);
         progressRafId = requestAnimationFrame(tick);
     };

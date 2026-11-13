@@ -97,7 +97,7 @@
 			isa = PBXProject;
 			attributes = {
 				LastUpgradeCheck = 1500;
-				ORGANIZATIONNAME = "My Company";
+				ORGANIZATIONNAME = "LobbyChen";
 				TargetAttributes = {
 					C0DEBEEF0000000000000040 = {
 						CreatedOnToolsVersion = 15.0;
@@ -180,7 +180,7 @@
 					"$(inherited)",
 					"-ObjC",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = "com.example.musiclite";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.lobbychen.musiclite";
 				PRODUCT_NAME = "MusicLite";
 				CODE_SIGNING_ALLOWED = NO;
 				SDKROOT = iphoneos;
@@ -196,7 +196,7 @@
 					"$(inherited)",
 					"-ObjC",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = "com.example.musiclite";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.lobbychen.musiclite";
 				PRODUCT_NAME = "MusicLite";
 				CODE_SIGNING_ALLOWED = NO;
 				SDKROOT = iphoneos;

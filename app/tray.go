@@ -33,6 +33,12 @@ const (
 	trayMainWindowName     = "main"
 	trayPopupWindowName    = "traypopup"
 	traySettingsWindowName = "settings"
+
+	// 托盘菜单窗口尺寸（DIP）。新 UI 采用更高的信息卡布局。
+	trayMenuWidth     = 280
+	trayMenuHeight    = 260
+	trayMenuWidthNew  = 340
+	trayMenuHeightNew = 372
 )
 
 // initTray 初始化：创建 SystemTray 图标 + Attach 自绘菜单窗口
@@ -101,13 +107,20 @@ func (s *MusicService) initTray() {
 			s.app.Event.Emit("tray:rightclick")
 			return
 		}
-		const menuW int32 = 280
-		const menuH int32 = 260
+		const menuW int32 = trayMenuWidth
+		const menuH int32 = trayMenuHeight
 
 		// 先隐藏当前已显示的菜单（避免它正在别的位置），然后重新定位再显示
 		if s._trayPopup.IsVisible() {
 			s._trayPopup.Hide()
 		}
+
+		// 新旧 UI 的托盘布局高度不同：按当前设置切换窗口尺寸后再定位
+		w, h := int(menuW), int(menuH)
+		if s.store.Load().NewUIEnabled {
+			w, h = trayMenuWidthNew, trayMenuHeightNew
+		}
+		s._trayPopup.SetSize(w, h)
 
 		// 屏蔽 WindowLostFocus Hide 300ms，防止首帧焦点抖动
 		_suppressLostFocus.Store(true)
@@ -116,7 +129,7 @@ func (s *MusicService) initTray() {
 			_suppressLostFocus.Store(false)
 		}()
 
-		x, y := calculateTrayMenuPosition(menuW, menuH)
+		x, y := calculateTrayMenuPosition(int32(w), int32(h))
 		if x >= 0 && y >= 0 {
 			// Windows：手动计算 DIP 坐标 → SetPosition → Show → 延迟 Focus
 			s._trayPopup.SetPosition(int(x), int(y))
@@ -212,12 +225,28 @@ func (s *MusicService) TogglePlayPause() {
 	}
 }
 
+// TrayNext 暴露给前端：自定义托盘菜单中切换到下一首
+func (s *MusicService) TrayNext() {
+	if s.player != nil {
+		s.player.Next()
+	}
+}
+
+// TrayPrev 暴露给前端：自定义托盘菜单中切换到上一首
+func (s *MusicService) TrayPrev() {
+	if s.player != nil {
+		s.player.Prev()
+	}
+}
+
 // GetTrayState 返回托盘菜单需要的状态（当前曲目名、是否播放中、封面Base64），供前端自定义菜单渲染
 type TrayState struct {
-	TrackName   string `json:"trackName"`
-	ArtistName  string `json:"artistName"`
-	IsPlaying   bool   `json:"isPlaying"`
-	CoverBase64 string `json:"coverBase64"`
+	TrackName   string  `json:"trackName"`
+	ArtistName  string  `json:"artistName"`
+	IsPlaying   bool    `json:"isPlaying"`
+	CoverBase64 string  `json:"coverBase64"`
+	Position    float64 `json:"position"`
+	Duration    float64 `json:"duration"`
 }
 
 // GetTrayState 暴露给前端：拉取当前托盘状态
@@ -228,6 +257,8 @@ func (s *MusicService) GetTrayState() TrayState {
 	}
 	snap := s.player.State()
 	state.IsPlaying = snap.IsPlaying
+	state.Position = snap.Position
+	state.Duration = snap.Duration
 	if snap.Track != nil {
 		state.TrackName = snap.Track.Name
 		state.ArtistName = snap.Track.Author

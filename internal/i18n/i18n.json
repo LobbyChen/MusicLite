@@ -376,6 +376,7 @@
             "titlebar.close": "Close",
             "settings.title": "Settings",
             "settings.appearance": "Appearance",
+            "settings.design": "Design",
             "settings.themeMode": "Theme",
             "settings.themeDark": "Dark",
             "settings.themeLight": "Light",
@@ -661,6 +662,8 @@
             "tray.noTrack": "Nothing playing",
             "tray.unknownTrack": "Unknown track",
             "tray.playPause": "Play/Pause",
+            "tray.prev": "Previous track",
+            "tray.next": "Next track",
             "tray.showMainWindow": "Open main window",
             "tray.settings": "Settings",
             "tray.quit": "Quit"

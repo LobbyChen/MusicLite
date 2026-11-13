@@ -1,26 +1,333 @@
-/* 托盘菜单新主题样式：直接覆盖元素样式，不依赖 data-* 选择器。 */
+/* ============================================================
+   新 UI 托盘菜单：信息卡 + 进度 + 传输控制 + 动作网格
+   仅由 tray-menu-new.html 引入，不影响旧 UI 托盘。
+   ============================================================ */
+
 .tray-menu-body {
-    background: color-mix(in srgb, var(--card-bg, #1e1f22) 82%, transparent);
-    border: 1px solid color-mix(in srgb, var(--accent-color, #1db954) 24%, transparent);
+    /* 托盘菜单使用固定字号，避免界面缩放导致内容超出固定窗口高度 */
+    font-size: 13px;
+    background:
+        radial-gradient(120% 90% at 12% 0%,
+            color-mix(in srgb, var(--accent-color, #1db954) 20%, transparent),
+            transparent 62%),
+        color-mix(in srgb, var(--card-bg, #1e1f22) 92%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent-color, #1db954) 24%, var(--border-color, rgba(255, 255, 255, 0.08)));
+    border-radius: var(--design-radius, 14px);
     box-shadow:
-        0 12px 48px rgba(0, 0, 0, 0.5),
-        0 0 0 1px color-mix(in srgb, var(--accent-color, #1db954) 16%, transparent);
+        0 18px 56px rgba(0, 0, 0, 0.55),
+        inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    backdrop-filter: blur(calc(var(--design-blur, 18px) * 0.9));
+    -webkit-backdrop-filter: blur(calc(var(--design-blur, 18px) * 0.9));
 }
 
-.tray-nowplaying {
-    background: color-mix(in srgb, var(--accent-color, #1db954) 8%, transparent);
-    border-color: color-mix(in srgb, var(--accent-color, #1db954) 18%, transparent);
+.tray-menu-wrap {
+    width: 100%;
+    height: 100%;
+    padding: 12px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+/* ============ 当前播放信息 ============ */
+.tray-hero {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    flex-shrink: 0;
+    overflow: hidden;
+    border-radius: calc(var(--design-radius, 14px) + 2px);
+    border: 1px solid color-mix(in srgb, var(--accent-color, #1db954) 16%, transparent);
+    background: linear-gradient(135deg,
+        color-mix(in srgb, var(--accent-color, #1db954) 18%, transparent),
+        color-mix(in srgb, var(--card-bg, #1e1f22) 72%, transparent));
+}
+
+.tray-hero::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), transparent 42%);
+}
+
+.tray-hero-art {
+    position: relative;
+    width: 58px;
+    height: 58px;
+    flex-shrink: 0;
+}
+
+.tray-cover {
+    width: 58px;
+    height: 58px;
     border-radius: 12px;
+    object-fit: cover;
+    display: block;
+    background: var(--surface-2, rgba(255, 255, 255, 0.04));
+    border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 }
 
-.tray-btn {
-    border-radius: 10px;
+/* 播放中的迷你律动条 */
+.tray-eq {
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 16px;
+    padding: 3px 5px;
+    border-radius: 7px;
+    background: rgba(0, 0, 0, 0.6);
+    border: 1px solid color-mix(in srgb, var(--accent-color, #1db954) 35%, transparent);
+    opacity: 0;
+    transition: opacity 0.2s ease;
 }
 
-.tray-divider {
+body.tray-playing .tray-eq {
+    opacity: 1;
+}
+
+.tray-eq i {
+    display: block;
+    width: 2px;
+    height: 100%;
+    border-radius: 1px;
+    background: var(--accent-color, #1db954);
+    transform-origin: bottom;
+    animation: trayEq 0.9s ease-in-out infinite;
+}
+
+.tray-eq i:nth-child(1) { height: 45%; animation-delay: -0.25s; }
+.tray-eq i:nth-child(2) { height: 100%; animation-delay: -0.55s; }
+.tray-eq i:nth-child(3) { height: 65%; animation-delay: -0.1s; }
+
+@keyframes trayEq {
+    0%, 100% { transform: scaleY(0.35); }
+    50% { transform: scaleY(1); }
+}
+
+.tray-nowplaying-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.tray-track-name {
+    font-size: 0.95em;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--text, var(--text-primary, #e6e6e6));
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tray-artist-name {
+    margin-top: 3px;
+    font-size: 0.8em;
+    color: var(--text-secondary, #a7a9ad);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ============ 进度 ============ */
+.tray-progress {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 0 4px;
+    flex-shrink: 0;
+    transition: opacity 0.2s ease;
+}
+
+.tray-progress-track {
+    height: 4px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--text, #e6e6e6) 12%, transparent);
+}
+
+.tray-progress-fill {
+    width: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg,
+        var(--accent-color, #1db954),
+        color-mix(in srgb, var(--accent-color, #1db954) 55%, #ffffff));
+    box-shadow: 0 0 10px color-mix(in srgb, var(--accent-color, #1db954) 55%, transparent);
+    transition: width 0.2s linear;
+}
+
+.tray-progress-times {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.72em;
+    color: var(--text-secondary, #a7a9ad);
+    font-variant-numeric: tabular-nums;
+}
+
+/* ============ 传输控制 ============ */
+.tray-transport {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    padding: 2px 0;
+    flex-shrink: 0;
+    transition: opacity 0.2s ease;
+}
+
+.tray-ctrl {
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    color: var(--text, var(--text-primary, #e6e6e6));
+    background: color-mix(in srgb, var(--text, #e6e6e6) 7%, transparent);
+    border: 1px solid color-mix(in srgb, var(--text, #e6e6e6) 10%, transparent);
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease, color 0.15s ease;
+}
+
+.tray-ctrl:hover {
     background: color-mix(in srgb, var(--accent-color, #1db954) 18%, transparent);
+    border-color: color-mix(in srgb, var(--accent-color, #1db954) 35%, transparent);
+    color: var(--accent-color, #1db954);
 }
 
-.tray-item {
-    border-radius: 10px;
+.tray-ctrl:active {
+    transform: scale(0.93);
+}
+
+.tray-ctrl svg {
+    fill: currentColor;
+}
+
+.tray-ctrl-primary {
+    width: 48px;
+    height: 48px;
+    background: var(--accent-color, #1db954);
+    border-color: transparent;
+    color: #08130c;
+    box-shadow: 0 6px 20px color-mix(in srgb, var(--accent-color, #1db954) 45%, transparent);
+}
+
+.tray-ctrl-primary:hover {
+    background: var(--accent-color, #1db954);
+    color: #08130c;
+    filter: brightness(1.08);
+}
+
+/* ============ 分隔线 ============ */
+.tray-divider {
+    height: 1px;
+    margin: 0 4px;
+    flex-shrink: 0;
+    background: color-mix(in srgb, var(--text, #e6e6e6) 9%, transparent);
+}
+
+/* ============ 动作网格 ============ */
+.tray-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.tray-action {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: calc(var(--design-radius, 14px) - 2px);
+    border: 1px solid color-mix(in srgb, var(--text, #e6e6e6) 9%, transparent);
+    background: color-mix(in srgb, var(--text, #e6e6e6) 4%, transparent);
+    color: var(--text, var(--text-primary, #e6e6e6));
+    font-size: 0.84em;
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.tray-action:hover {
+    background: color-mix(in srgb, var(--accent-color, #1db954) 14%, transparent);
+    border-color: color-mix(in srgb, var(--accent-color, #1db954) 32%, transparent);
+    color: var(--accent-color, #1db954);
+}
+
+.tray-action:active {
+    transform: scale(0.98);
+}
+
+.tray-action svg {
+    flex-shrink: 0;
+    fill: currentColor;
+    opacity: 0.85;
+}
+
+/* ============ 退出 ============ */
+.tray-quit {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    padding: 9px;
+    flex-shrink: 0;
+    border-radius: calc(var(--design-radius, 14px) - 2px);
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary, #a7a9ad);
+    font-size: 0.84em;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.tray-quit:hover {
+    background: rgba(255, 95, 87, 0.12);
+    border-color: rgba(255, 95, 87, 0.28);
+    color: #ff6b63;
+}
+
+.tray-quit svg {
+    fill: currentColor;
+}
+
+/* ============ 无曲目状态 ============ */
+body.tray-no-track .tray-transport,
+body.tray-no-track .tray-progress {
+    opacity: 0.4;
+    pointer-events: none;
+}
+
+/* ============ 入场动画 ============ */
+.tray-menu-wrap > * {
+    animation: trayItemIn 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.tray-menu-wrap > *:nth-child(2) { animation-delay: 0.03s; }
+.tray-menu-wrap > *:nth-child(3) { animation-delay: 0.06s; }
+.tray-menu-wrap > *:nth-child(4) { animation-delay: 0.09s; }
+.tray-menu-wrap > *:nth-child(5) { animation-delay: 0.12s; }
+.tray-menu-wrap > *:nth-child(6) { animation-delay: 0.15s; }
+.tray-menu-wrap > *:nth-child(7) { animation-delay: 0.18s; }
+
+@keyframes trayItemIn {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
 }

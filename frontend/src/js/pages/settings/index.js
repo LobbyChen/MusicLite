@@ -197,7 +197,7 @@ function applySettingsToUI(s) {
     });
     if (window.MusicLiteSettings) window.MusicLiteSettings.applyNewUI(newUIOn);
 
-    // 设计令牌 / 背景控件同步（原设计器并入外观区）
+    // 设计令牌 / 背景控件同步（设计选项卡）
     applyDesignerControlsToUI(s);
 
     // 单向模式开关（默认关闭：旧设置文件缺失该字段时后端返回 false）

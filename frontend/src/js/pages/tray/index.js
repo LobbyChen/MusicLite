@@ -1,6 +1,7 @@
 // tray-menu.js —— 前端自绘托盘菜单逻辑（运行于独立 traypopup 窗口）
-import { ShowMainWindow, HideTrayMenu, OpenSettingsWindow, TogglePlayPause, QuitApp, GetTrayState } from '../../core/bindings.js';
+import { ShowMainWindow, HideTrayMenu, OpenSettingsWindow, TogglePlayPause, TrayNext, TrayPrev, QuitApp, GetTrayState } from '../../core/bindings.js';
 import { applyTranslations, t } from '../../core/i18n.js';
+import { formatTime } from '../../ui/format.js';
 import { Events } from '@wailsio/runtime';
 
 // 占位符 SVG（无封面时显示）—— 1×1 透明像素 Data URL 会导致样式异常，改用音符图标 SVG
@@ -23,10 +24,34 @@ const pauseIcon = document.querySelector('.icon-pause');
 const trackNameEl = document.getElementById('trayTrackName');
 const artistNameEl = document.getElementById('trayArtistName');
 const coverEl = document.getElementById('trayCover');
+// 新 UI 托盘新增元素（旧 UI 页面不存在，需保持空引用安全）
+const progressFillEl = document.getElementById('trayProgressFill');
+const currentTimeEl = document.getElementById('trayCurrentTime');
+const totalTimeEl = document.getElementById('trayTotalTime');
+
+function unwrapEvent(e) {
+    if (e && typeof e === 'object' && Object.prototype.hasOwnProperty.call(e, 'data')) {
+        return e.data;
+    }
+    return e;
+}
+
+// 只更新进度条与时间文本（不触发 IPC，供 250ms 的 timeupdate 事件使用）
+function updateProgressUI(position, duration) {
+    const dur = typeof duration === 'number' && isFinite(duration) ? duration : 0;
+    const pos = typeof position === 'number' && isFinite(position) ? Math.max(0, position) : 0;
+    if (progressFillEl) {
+        const pct = dur > 0 ? Math.max(0, Math.min(100, (pos / dur) * 100)) : 0;
+        progressFillEl.style.width = pct + '%';
+    }
+    if (currentTimeEl) currentTimeEl.textContent = formatTime(dur > 0 ? Math.min(pos, dur) : pos);
+    if (totalTimeEl) totalTimeEl.textContent = formatTime(dur);
+}
 
 async function refreshTrayState() {
     try {
         const st = await GetTrayState();
+        const hasTrack = !!(st && (st.trackName || st.artistName));
         // 图标
         if (playIcon && pauseIcon) {
             if (st && st.isPlaying) {
@@ -37,6 +62,9 @@ async function refreshTrayState() {
                 pauseIcon.style.display = 'none';
             }
         }
+        // 播放状态 / 空状态样式（新 UI 的律动条与禁用态）
+        document.body.classList.toggle('tray-playing', !!(st && st.isPlaying));
+        document.body.classList.toggle('tray-no-track', !hasTrack);
         // 封面
         if (coverEl) {
             if (st && st.coverBase64) {
@@ -46,7 +74,6 @@ async function refreshTrayState() {
             }
         }
         // 曲名 / 歌手
-        const hasTrack = st && (st.trackName || st.artistName);
         if (trackNameEl) {
             if (hasTrack) {
                 trackNameEl.textContent = st.trackName || t('tray.unknownTrack') || '未知曲目';
@@ -57,6 +84,8 @@ async function refreshTrayState() {
         if (artistNameEl) {
             artistNameEl.textContent = (st && st.artistName) || '\u00A0';
         }
+        // 进度与时间
+        updateProgressUI(st && st.position, st && st.duration);
     } catch (e) {
         console.warn('[tray-menu] GetTrayState failed', e);
     }
@@ -67,6 +96,18 @@ document.getElementById('playPauseBtn')?.addEventListener('click', async (e) => 
     e.stopPropagation();
     try { await TogglePlayPause(); } catch (_) {}
     setTimeout(refreshTrayState, 120);
+});
+
+// ---- 按钮：上一首 / 下一首（仅新 UI 布局存在） ----
+document.getElementById('trayPrevBtn')?.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    try { await TrayPrev(); } catch (_) {}
+    setTimeout(refreshTrayState, 150);
+});
+document.getElementById('trayNextBtn')?.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    try { await TrayNext(); } catch (_) {}
+    setTimeout(refreshTrayState, 150);
 });
 
 // ---- 按钮：打开主窗口 ----
@@ -110,6 +151,12 @@ try {
     Events.On('player:state', () => refreshTrayState());
     Events.On('player:trackloaded', () => refreshTrayState());
     Events.On('player:modechange', () => refreshTrayState());
+    // 进度事件用事件载荷就地刷新，避免每 250ms 走一次 GetTrayState（含封面 Base64）
+    Events.On('player:timeupdate', (e) => {
+        const d = unwrapEvent(e);
+        if (!d) return;
+        updateProgressUI(d.position, d.duration);
+    });
 } catch (e) {
     console.warn('[tray-menu] 订阅播放器事件失败:', e);
 }

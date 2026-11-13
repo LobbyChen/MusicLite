@@ -20,8 +20,18 @@ import (
 const (
 	playerSampleRate = 44100
 	bytesPerFrame    = 8 // Float32 * 2 channels
-	seekFlushBytes   = 160 * 1024
+	seekFlushBytes   = 64 * 1024
 	timeUpdatePeriod = 250 * time.Millisecond
+
+	// audioBufferSize 控制 oto 的预读缓冲。旧 UI 的模糊/辉光/动画会占用较多
+	// CPU 与 GPU，50ms 缓冲在系统调度抖动时极易欠载，听感上就是卡顿与爆音。
+	audioBufferSize = 100 * time.Millisecond
+	// fadeDuration 为暂停、恢复、欠载、seek 后的增益斜坡时长，
+	// 避免在任意波形位置硬切到静音或从静音硬切回音频而产生爆音。
+	fadeDuration = 20 * time.Millisecond
+	fadeFrames   = int(playerSampleRate * fadeDuration / time.Second)
+	fadeStep     = 1.0 / float64(fadeFrames)
+	fadeBytes    = fadeFrames * bytesPerFrame
 )
 
 // EventSink 将播放器事件转发到 Wails 前端。
@@ -110,7 +120,7 @@ func (p *Player) Start() {
 		SampleRate:   playerSampleRate,
 		ChannelCount: 2,
 		Format:       oto.FormatFloat32LE,
-		BufferSize:   50 * time.Millisecond,
+		BufferSize:   audioBufferSize,
 	}
 	ctx, ready, err := oto.NewContext(op)
 	if err != nil {
@@ -642,6 +652,45 @@ func volumeToGain(vol int) float64 {
 // PCMReader 是 oto 的音频回调。必须尽可能无锁、无阻塞。
 type PCMReader struct {
 	p *Player
+	// gain 是当前输出增益（0~1），仅在音频回调 goroutine 内读写。
+	// 通过逐样本斜坡逼近目标值，消除暂停/恢复/欠载/seek 时的波形硬切。
+	gain float64
+}
+
+func zeroFrames(buf []byte) {
+	for i := range buf {
+		buf[i] = 0
+	}
+}
+
+// applyGain 将样本从当前增益线性过渡到 target，并就地写入数据。
+func (r *PCMReader) applyGain(samples []byte, target float64) {
+	if len(samples) < 4 {
+		return
+	}
+	f32 := unsafe.Slice((*float32)(unsafe.Pointer(&samples[0])), len(samples)/4)
+	g := r.gain
+	for i := 0; i+1 < len(f32); i += 2 {
+		switch {
+		case g < target:
+			g += fadeStep
+			if g > target {
+				g = target
+			}
+		case g > target:
+			g -= fadeStep
+			if g < target {
+				g = target
+			}
+		}
+		gg := float32(g)
+		f32[i] *= gg
+		f32[i+1] *= gg
+	}
+	if len(f32)%2 == 1 {
+		f32[len(f32)-1] *= float32(g)
+	}
+	r.gain = g
 }
 
 func (r *PCMReader) Read(buf []byte) (int, error) {
@@ -649,54 +698,65 @@ func (r *PCMReader) Read(buf []byte) (int, error) {
 		return 0, nil
 	}
 	p := r.p
-	zero := func() {
-		for i := range buf {
-			buf[i] = 0
-		}
-	}
-
-	if p.isPaused.Load() {
-		zero()
-		return len(buf), nil
-	}
-
-	if mute := p.muteBytes.Load(); mute > 0 {
-		zero()
-		if mute <= int64(len(buf)) {
-			p.muteBytes.Store(0)
-		} else {
-			p.muteBytes.Add(-int64(len(buf)))
-		}
-		return len(buf), nil
-	}
 
 	ring := p.ringPtr.Load()
-	if ring == nil {
-		zero()
+	paused := p.isPaused.Load()
+	mute := p.muteBytes.Load()
+
+	// 暂停/已停止：先消耗一小段音频做淡出，再输出静音，避免硬切爆音。
+	if paused || ring == nil {
+		if ring != nil && r.gain > 0.0001 {
+			limit := len(buf)
+			if limit > fadeBytes {
+				limit = fadeBytes
+			}
+			limit -= limit % bytesPerFrame
+			if limit > 0 {
+				if n := ring.read(buf[:limit]); n > 0 {
+					r.applyGain(buf[:n], 0)
+					p.playedBytes.Add(int64(n))
+					zeroFrames(buf[n:])
+					return len(buf), nil
+				}
+			}
+		}
+		r.gain = 0
+		zeroFrames(buf)
 		return len(buf), nil
 	}
 
 	n := ring.read(buf)
-	if n < len(buf) {
-		for i := n; i < len(buf); i++ {
-			buf[i] = 0
-		}
-	}
-
 	if n > 0 {
 		p.playedBytes.Add(int64(n))
+
+		if mute > 0 {
+			// seek 冲刷：此时 oto 队列里还残留旧位置的声音，必须直接输出静音，
+			// 否则会与淡出中的新数据拼接产生爆音。冲刷结束后再平滑淡入。
+			zeroFrames(buf)
+			r.gain = 0
+			if mute <= int64(n) {
+				p.muteBytes.Store(0)
+			} else {
+				p.muteBytes.Add(-int64(n))
+			}
+			return len(buf), nil
+		}
+
+		target := volumeToGain(int(p.volume.Load()))
+		if n < len(buf) {
+			// 环形缓冲欠载或接近结尾：提前淡出，数据恢复后再平滑淡入
+			target = 0
+		}
 		if p.eq != nil {
 			p.eq.ProcessFloat32LE(buf[:n])
 		}
-		gain := volumeToGain(int(p.volume.Load()))
-		if gain < 0.99 && n >= 4 {
-			f32 := unsafe.Slice((*float32)(unsafe.Pointer(&buf[0])), n/4)
-			for i := range f32 {
-				f32[i] *= float32(gain)
-			}
-		}
+		r.applyGain(buf[:n], target)
+		zeroFrames(buf[n:])
 		return len(buf), nil
 	}
+
+	r.gain = 0
+	zeroFrames(buf)
 
 	if ring.isEOF() && p.isPlaying.Load() && !p.isPaused.Load() {
 		if p.endedSent.CompareAndSwap(false, true) {

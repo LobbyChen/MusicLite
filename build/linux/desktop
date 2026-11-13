@@ -1,11 +1,13 @@
 [Desktop Entry]
 Version=1.0
 Name=MusicLite
-Comment=MusicLite music player
+Comment=轻量级跨平台离线音乐播放器
 # The Exec line includes %u to pass the URL to the application
 Exec=/usr/local/bin/musiclite %u
 Terminal=false
 Type=Application
 Icon=musiclite
-Categories=AudioVideo;Audio;Player;
+Categories=Utility;
 StartupWMClass=musiclite
+
+ 
