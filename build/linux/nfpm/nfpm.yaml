@@ -12,7 +12,7 @@ priority: "extra"
 maintainer: ${GIT_COMMITTER_NAME} <${GIT_COMMITTER_EMAIL}>
 description: "轻量级跨平台离线音乐播放器"
 vendor: "LobbyChen"
-homepage: "https://wails.io"
+homepage: "https://github.com/LobbyChen/MusicLite"
 license: "MIT"
 release: "1"
 

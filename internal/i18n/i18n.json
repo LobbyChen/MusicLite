@@ -44,6 +44,7 @@
             "titlebar.close": "关闭",
             "settings.title": "设置",
             "settings.appearance": "外观",
+            "settings.design": "设计",
             "settings.themeMode": "主题模式",
             "settings.themeDark": "深色",
             "settings.themeLight": "浅色",
@@ -329,6 +330,8 @@
             "tray.noTrack": "未在播放",
             "tray.unknownTrack": "未知曲目",
             "tray.playPause": "播放/暂停",
+            "tray.prev": "上一首",
+            "tray.next": "下一首",
             "tray.showMainWindow": "打开主界面",
             "tray.settings": "设置",
             "tray.quit": "退出"
